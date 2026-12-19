@@ -95,7 +95,8 @@ final class FakeProbes: Probes {
     var window: WindowState = .none("no window (pid 100)")
     var micTool: Bool? = true
     var micDevice: Bool? = true
-    var front = "front=test"
+    var frontBundleID: String? = "test"
+    var front: String { "front=\(frontBundleID ?? "?")" }
     var calls = 0
     var process: ProcessState?  // W9: nil by default (unreadable)
     var processStateReads = 0

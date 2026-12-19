@@ -83,6 +83,7 @@ public protocol Probes {
     func processIDs(ofProvider id: String) -> [pid_t]
     func windows(of pids: [pid_t]) -> WindowState
     func micInUse(by pids: [pid_t]?) -> Bool?  // nil: by anyone on the default input device
+    var frontBundleID: String? { get }
     func frontApp() -> String
     /// W9: this process's App Nap state and task role; nil when the system call fails.
     func processState() -> ProcessState?

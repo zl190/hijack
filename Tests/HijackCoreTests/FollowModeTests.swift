@@ -359,6 +359,36 @@ final class FollowModeTests: XCTestCase {
         XCTAssertEqual(r.sources.selected, [])
         XCTAssertTrue((r.sink.summaries.last ?? "").contains("input source left alone"), r.sink.summaries.last ?? "")
     }
+    func testWeTypeCandidateWindowWithoutTalkKeyOrToolMicDoesNotRestore() {
+        for duration in [1.374, 4.911] {
+            let r = rig(current: "com.apple.keylayout.US")
+            r.probes.micDevice = false
+            switchIn(r)
+            r.probes.window = .visible(1)
+            r.clock.advance(duration)
+            r.probes.window = .none("no window")
+            r.clock.advance(3)
+            XCTAssertEqual(r.sources.selected, [])
+            XCTAssertEqual(r.sources.currentID, Rig.voice)
+            XCTAssertTrue(r.sink.has("window without voice evidence"))
+            XCTAssertEqual(r.lastEntry()?.outcome, .tooShort)
+        }
+    }
+
+    func testOtherProviderStillUsesWindowToRestore() {
+        let r = Rig(follow: true, start: false)
+        r.plan.providerID = "another.tool"
+        r.plan.voiceID = "another.tool"
+        r.probes.micTool = false
+        r.engine.start()
+        switchIn(r, to: r.plan.voiceID)
+        r.probes.window = .visible(1)
+        r.clock.advance(1)
+        r.probes.window = .none("no window")
+        r.clock.advance(1)
+        XCTAssertEqual(r.sources.selected, [Rig.english])
+    }
+
     // A manual switch to the voice source (⌃Space) with no voice after it is the user's: nothing is switched back.
     func testManualSwitchWithNothingLiveIsLeftAlone() {
         let r = rig()
@@ -389,7 +419,7 @@ final class FollowModeTests: XCTestCase {
     func testAStartInsideTheVoiceSourceTakesThePersistedSourceAndTrackingPersistsIt() {
         let r = Rig(follow: true, current: Rig.voice, start: false)
         r.supervisor.lastOtherSource = "im.rime.inputmethod.Squirrel.Hans"
-        r.probes.micTool = false
+        r.probes.micTool = true
         r.engine.start()
         XCTAssertEqual(r.engine.lastOtherSource, "im.rime.inputmethod.Squirrel.Hans")
         switchIn(r)  // WeType re-selects itself when its voice starts (the 20:15:43 line came with no other source)

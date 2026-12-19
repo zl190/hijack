@@ -7,7 +7,7 @@ import os
 
 let appName = "Hijack"
 let marker: Int64 = 0x5357_424B  // tags events we post ourselves
-let weTypeID = "com.tencent.inputmethod.wetype.pinyin"
+let weTypeID = Plan.weTypeID
 
 // MARK: language  (system by default; config can force English or Chinese)
 
