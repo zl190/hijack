@@ -31,9 +31,9 @@ public struct PasswordRestore {
         }
     }
 
-    public mutating func depart(to app: String?, now: Double) -> Ticket? {
+    public mutating func depart(to app: String?, secure: Bool = false, now: Double) -> Ticket? {
         guard let app, app != "com.apple.loginwindow" else { pending = nil; return nil }
-        observe(app: app, secure: false, now: now)
+        observe(app: app, secure: secure, now: now)
         guard !Self.authentication.contains(app), !Self.managers.contains(app) else { return nil }
         defer { pending = nil }
         guard let ticket = pending, ticket.verified, now - ticket.start <= 120 else { return nil }

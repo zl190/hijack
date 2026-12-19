@@ -89,4 +89,10 @@ final class PasswordRestoreTests: XCTestCase {
         state.observe(app: PasswordRestore.chrome, secure: true, now: 0.15)
         XCTAssertNotNil(state.depart(to: codex, now: 12))
     }
+
+    func testManagerCanConfirmAuthenticationWithoutSystemSheet() {
+        var state = transition(secure: false)
+        XCTAssertNil(state.depart(to: "com.1password.1password", secure: true, now: 0.08))
+        XCTAssertNotNil(state.depart(to: codex, now: 0.8))
+    }
 }

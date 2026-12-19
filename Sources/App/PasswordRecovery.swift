@@ -39,12 +39,15 @@ final class PasswordRecovery {
     }
 
     func activated(_ app: NSRunningApplication?, engine: Engine) {
-        revision += 1
-        guard state.waiting else { return }
-        guard let ticket = state.depart(to: app?.bundleIdentifier, now: now), let app else {
+        guard state.waiting else {
+            revision += 1
+            return
+        }
+        guard let ticket = state.depart(to: app?.bundleIdentifier, secure: engine.tap.secureInputOn, now: now), let app else {
             log(state.waiting ? "input recovery deferred during authentication" : "input recovery skipped: expired or unconfirmed")
             return
         }
+        revision += 1
         settle(ticket, app, engine, revision, remaining: 4)
     }
 
