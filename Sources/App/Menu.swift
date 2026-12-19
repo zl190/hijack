@@ -23,6 +23,7 @@ final class UpdateRecorder: NSObject, SPUUpdaterDelegate {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let passwordRecovery = PasswordRecovery()
     let engine: Engine = Engine.live()
     let m: Model = .shared
     let menu: NSMenu = NSMenu()
@@ -62,6 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MXMetricManager.shared.add(metricsRecorder)  // never on the tap path: Sources/Metrics.swift writes off the main thread
         // Sleep, wake and lock land in the log, to line them up with a session that stops working.
         let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] event in
+            guard let self else { return }
+            self.passwordRecovery.activated(
+                event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, engine: self.engine)
+        }
         // After wake and after unlock the engine also reconciles: a session across sleep stops, the trigger is re-read (FM-25).
         for (name, text) in [
             (NSWorkspace.willSleepNotification, "system sleep"), (NSWorkspace.didWakeNotification, "system wake"),
@@ -71,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 log(text)
+                self?.passwordRecovery.reset()
                 if name == NSWorkspace.willSleepNotification { self?.engine.systemWillSleep() }
                 if name == NSWorkspace.didWakeNotification { self?.engine.reconcileAfterWake(.systemWake) }
             }
@@ -78,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (name, text) in [("com.apple.screenIsLocked", "screen locked"), ("com.apple.screenIsUnlocked", "screen unlocked")] {
             DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
                 log(text)
+                self?.passwordRecovery.reset()
                 if text == "screen locked" { self?.engine.screenLocked() }
                 if text == "screen unlocked" { self?.engine.reconcileAfterWake(.screenUnlock) }
             }
@@ -87,7 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // physical talk key before our tap sees it (field, 2026-10-19 19:50). Main queue, never the tap callback.
         DistributedNotificationCenter.default().addObserver(
             forName: .init(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
-        ) { [weak self] _ in self?.engine.inputSourceChanged() }
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.passwordRecovery.changed(self.engine)
+            self.engine.inputSourceChanged()
+        }
         // Secure Input can only be read live (Accessibility's own); keep state.json fresh at the one other
         // natural moment besides a menu open — the end of a dictation (docs/hci-review-faults.md §5 item 4).
         NotificationCenter.default.addObserver(forName: .hijackActivity, object: nil, queue: .main) { [weak self] n in

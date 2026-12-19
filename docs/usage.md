@@ -79,3 +79,7 @@ If the `hijack` command is unavailable, run the app binary directly:
 ```
 
 [Report an issue](https://github.com/zl190/hijack/issues) with your macOS version, Hijack version, voice tool and steps to reproduce. Review logs before sharing them.
+
+### Returning from a Chrome password field
+
+When Chrome switches Rime (Squirrel) to U.S. during Secure Input, Hijack remembers the previous Rime mode in memory for up to two minutes. On leaving Chrome for another app, Hijack waits 600 ms for macOS to restore it. If U.S. is still selected, Secure Input is off and dictation is idle, Hijack tries once. Changing input sources, switching apps again during the delay, locking the screen or sleeping cancels recovery. A normal switch to U.S. outside Secure Input does not start recovery. Selecting an already active U.S. layout may generate no change notification.
