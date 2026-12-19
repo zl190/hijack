@@ -82,7 +82,7 @@ If the `hijack` command is unavailable, run the app binary directly:
 
 ### Restoring Rime after authentication
 
-Hijack watches for Rime switching to U.S. in Chrome, 1Password or the macOS authentication dialog. It looks for Secure Input or a system authentication window within two seconds of the switch. This allows for 1Password to change the keyboard before Touch ID appears. A normal switch to U.S. without either signal stays in effect.
+Hijack watches for Rime switching to U.S. in Chrome, 1Password or the macOS authentication dialog. It looks for Secure Input or a system authentication window within two seconds of the switch. When you enter 1Password with Rime active, Hijack also compares the input source when the system authentication sheet appears during that same visit. This covers delayed Touch ID prompts and missed input-source notifications. Leaving the manager without authentication discards that snapshot. A normal switch to U.S. without either signal stays in effect.
 
 Hijack waits through authentication and gives macOS 600 ms to restore Rime in the next app. If Secure Input is still active, Hijack checks again for up to three seconds in total. It tries to select Rime once, only if U.S. is still active and dictation is idle. Switching sources, starting dictation, locking the screen or sleeping cancels recovery. The original Rime mode expires after two minutes. Repeated notifications for the same layout and manually reselecting the active layout can look identical.
 

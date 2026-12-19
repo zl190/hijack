@@ -5,6 +5,37 @@ public struct PasswordRestore {
     private static let authentication = ["com.apple.LocalAuthentication.UIAgent", "com.apple.SecurityAgent"]
     private var last: String?
     private var pending: Ticket?
+    private var managerEntry: Ticket?
+    public var trackingManager: Bool { managerEntry != nil }
+    public static func isManager(_ app: String?) -> Bool { managers.contains(app ?? "") }
+
+    public mutating func focus(app: String?, current: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> Ticket? {
+        defer { last = current }
+        guard idle, let app, let current else {
+            pending = nil
+            managerEntry = nil
+            return nil
+        }
+        if current != Self.us { pending = nil }
+        if Self.isManager(app) {
+            if current.hasPrefix("im.rime.inputmethod.Squirrel.") {
+                managerEntry = Ticket(source: current, start: now, generation: generation, verified: false)
+            } else if current != Self.us {
+                managerEntry = nil
+            }
+        } else {
+            // The secure sheet can appear seconds after the manager selected U.S. without a TIS event.
+            if Self.authentication.contains(app), current == Self.us, let entry = managerEntry,
+                generation == entry.generation, (0...120).contains(now - entry.start)
+            {
+                pending = entry
+                pending?.verified = true
+            }
+            managerEntry = nil
+        }
+        return depart(to: app, secure: secure, now: now)
+    }
+
     public var waiting: Bool { pending != nil }
 
     public init(current: String?) { last = current }
@@ -13,6 +44,9 @@ public struct PasswordRestore {
     public mutating func changed(to id: String?, app: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> Bool {
         guard id != last else { return false }
         defer { last = id }
+        if !idle || id != Self.us || !Self.isManager(app) && !Self.authentication.contains(app ?? "") {
+            managerEntry = nil
+        }
         pending = nil
         guard idle, let app, id == Self.us, let last, last.hasPrefix("im.rime.inputmethod.Squirrel."),
             app == Self.chrome || Self.managers.contains(app) || Self.authentication.contains(app)
