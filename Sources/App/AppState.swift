@@ -1,5 +1,6 @@
 import HijackCore
 import AppKit
+import Carbon
 
 // MARK: app state — what the running app knows that a CLI process can't check itself
 // (Accessibility is granted to the app, not to the terminal running `hijack`).
@@ -12,10 +13,8 @@ struct AppState: Codable {
     var pid: Int32
     var trusted: Bool  // Accessibility granted to the app
     var tapActive: Bool  // the key listener is installed
-    // Secure Event Input, as of the last menu open or dictation summary (Sources/Menu.swift). It is not
-    // pushed on every change: a CLI process can read it, but it can be stale between those two moments.
     var secureInput: Bool
-    var secureInputApp: String?  // the frontmost app's name when secureInput was last true; nil otherwise
+    var secureInputApp: String?
     // review 6 (S2): the moment this run of the app launched, not the moment this file was last rewritten
     // (that is `updated` below, which moves on every dictation and menu open). `write()` carries this
     // forward from the prior write of the same run; doctor compares a crash's date against this, not `updated`.
@@ -42,18 +41,12 @@ struct AppState: Codable {
         startedAt = try c.decodeIfPresent(Date.self, forKey: .startedAt) ?? updated
     }
 
-    /// `secureInput` and `secureInputApp`: nil keeps the previous value on file, so a write that doesn't know
-    /// about Secure Input (most of them — see the comment above) can't erase a value set elsewhere.
-    /// `startedAt`: not a parameter. `read()` returns nil once the recorded pid is dead, so the first
-    /// write of a run finds no live prior state and stamps `Date()`; every later write of that same run
-    /// finds its own prior write (same pid, still alive) and carries that stamp forward unchanged.
-    static func write(trusted: Bool, tapActive: Bool, secureInput: Bool? = nil, secureInputApp: String? = nil) {
+    static func write(trusted: Bool, tapActive: Bool, secureInput: Bool? = nil) {
         let prior = read()
-        let si = secureInput ?? prior?.secureInput ?? false
-        let app = secureInput != nil ? secureInputApp : prior?.secureInputApp
-        let startedAt = prior?.startedAt ?? Date()
+        let startedAt = prior?.pid == getpid() ? (prior?.startedAt ?? Date()) : Date()
         let s = AppState(
-            pid: getpid(), trusted: trusted, tapActive: tapActive, secureInput: si, secureInputApp: app, startedAt: startedAt,
+            pid: getpid(), trusted: trusted, tapActive: tapActive, secureInput: secureInput ?? IsSecureEventInputEnabled(),
+            secureInputApp: nil, startedAt: startedAt,
             updated: Date())
         try? FileManager.default.createDirectory(at: stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601; enc.outputFormatting = [.prettyPrinted, .sortedKeys]

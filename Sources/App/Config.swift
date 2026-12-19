@@ -25,13 +25,15 @@ final class Config {
     var lastError: String?  // why the file couldn't be read (a code; see errorText); previous values stay in effect
     // Localized at display time: the language setting lives in this object, so it can't be read while loading.
     var errorText: String? {
-        lastError.map { _ in L("配置文件不是有效的 JSON，正在沿用上一次的设置", "The config file isn't valid JSON; keeping the previous settings") }
+        if lastError == "writeFailed" { return L("无法保存配置，请检查文件权限", "Could not save settings. Check file permissions.") }
+        if lastError == "readFailed" { return L("无法读取配置，请检查文件权限", "Could not read settings. Check file permissions.") }
+        return lastError.map { _ in L("配置文件不是有效的 JSON，正在沿用上一次的设置", "The config file isn't valid JSON; keeping the previous settings") }
     }
     var language: String = "system"
     var holdDelay: Double = 0.2  // minimum hold before the voice method gets its key
     var restoreTimeout: Double = 5.0  // longest wait after release before switching back
     var fallbackDelay: Double = 2.5  // used when the voice method shows no window to watch
-    private var loadedAt: Date?
+    private var original: Data?
     private var checkedAt: Date = .distantPast
 
     init() { reload(force: true) }
@@ -39,19 +41,28 @@ final class Config {
     func reload(force: Bool = false) {
         guard force || Date().timeIntervalSince(checkedAt) > 0.5 else { return }  // at most twice a second
         checkedAt = Date()
-        let mtime = (try? FileManager.default.attributesOfItem(atPath: configURL.path)[.modificationDate]) as? Date
-        guard force || mtime != loadedAt else { return }
-        guard let mtime, let data = try? Data(contentsOf: configURL),
-            let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
-            if mtime == nil {
-                migrateFromDefaults(); save()
-            } else {
-                lastError = "invalidJSON"; log("config: can't parse \(configURL.path), keeping previous values")
-            }
-            loadedAt = mtime; return
+        let contents: Data?
+        do { contents = try ConfigFile(configURL).read() } catch {
+            lastError = "readFailed"
+            log("config: \(error.localizedDescription)")
+            return
         }
-        loadedAt = mtime
+        guard force || contents != original || lastError != nil else { return }
+        original = contents
+        guard let data = contents else {
+            lastError = nil
+            migrateFromDefaults()
+            do { try save() } catch {
+                lastError = "writeFailed"
+                log("config: \(error.localizedDescription)")
+            }
+            return
+        }
+        guard let d = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            lastError = "invalidJSON"
+            log("config: can't parse \(configURL.path), keeping previous values")
+            return
+        }
         lastError = nil
         trigger = (d["trigger"] as? String) == "follow" || d["trigger"] == nil ? nil : KeySpec(json: d["trigger"])
         voiceInput = d["voiceInput"] as? String ?? weTypeID
@@ -90,13 +101,28 @@ final class Config {
         }
     }
 
-    func save() {
-        // A hand edit that doesn't parse yet must not be overwritten with the old values: refuse to write.
-        if lastError != nil, FileManager.default.fileExists(atPath: configURL.path) {
-            log("config: not saving — \(configURL.path) has an error; fix or revert it first")
-            NSSound.beep()
-            return
+    @discardableResult
+    func edit(_ change: (Config) -> Void) -> Bool {
+        let draft = Config()
+        do {
+            guard draft.lastError == nil else { throw CocoaError(.fileReadCorruptFile) }
+            change(draft)
+            try draft.save()
+            reload(force: true)
+            return true
+        } catch {
+            reload(force: true)
+            let alert = NSAlert()
+            alert.messageText = L("未能保存设置", "Settings were not saved")
+            alert.informativeText = draft.errorText ?? error.localizedDescription
+            log("config: \(alert.informativeText)")
+            alert.runModal()
+            return false
         }
+    }
+
+    func save() throws {
+        guard lastError == nil else { throw CocoaError(.fileReadCorruptFile) }
         // review-5 #14: jsonLiteral (Sources/Core/ConfigValues.swift) escapes through JSONSerialization,
         // so a value with a quote in it (hijack set source 'a"b') no longer writes invalid JSON.
         let pairs: [(String, Any)] = [
@@ -106,9 +132,9 @@ final class Config {
             ("holdDelay", holdDelay), ("restoreTimeout", restoreTimeout), ("fallbackDelay", fallbackDelay),
         ]
         let text = "{\n" + pairs.map { "  \"\($0.0)\": \(jsonLiteral($0.1))" }.joined(separator: ",\n") + "\n}\n"
-        try? FileManager.default.createDirectory(at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? text.write(to: configURL, atomically: true, encoding: .utf8)
-        loadedAt = (try? FileManager.default.attributesOfItem(atPath: configURL.path)[.modificationDate]) as? Date
+        let data = Data(text.utf8)
+        try ConfigFile(configURL).replace(data, matching: original)
+        original = data
     }
 
     // One-time: carry over settings from the menu-only versions (UserDefaults).
@@ -119,7 +145,6 @@ final class Config {
         if let k = (u.object(forKey: "voiceKey.\(voiceInput)") as? Int).map({ KeySpec(code: $0) }) { voiceKeys[voiceInput] = k }
         showMenuBarIcon = u.object(forKey: "showMenuBarIcon") as? Bool ?? true
         language = u.string(forKey: "language") ?? "system"
-        log("config: created \(configURL.path)")
     }
 }
 
