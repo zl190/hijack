@@ -494,6 +494,9 @@ public final class Engine {
         clock.after(0.05) { poll() }
     }
 
+    public func reviewTemporaryUS(_ ticket: PasswordRestore.Ticket?, now: Double) {}
+
+
     /// W11: the system's selected input source changed; the app forwards TIS's notification on the main queue, never
     /// from the tap callback. Keeps the last source that is not the voice one. In follow mode a switch INTO the voice
     /// source is the tool starting itself (we never select it in that mode): the one signal left when its key

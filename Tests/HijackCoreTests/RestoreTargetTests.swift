@@ -58,6 +58,19 @@ final class RestoreTargetTests: XCTestCase {
         dictate(r, expected: rime)
     }
 
+    func testDelayedAuthenticationRevisesOnlyConfirmedUS() {
+        for authenticated in [true, false] {
+            let r = Rig(follow: true, current: rime)
+            var recovery = PasswordRestore(current: rime)
+            recovery.changed(to: us, app: PasswordRestore.chrome, secure: false, idle: true, now: 0, generation: r.engine.generation)
+            select(us, in: r)
+            recovery.observe(app: PasswordRestore.chrome, secure: authenticated, now: 0.5)
+            r.engine.reviewTemporaryUS(recovery.verifiedTicket, now: 0.5)
+            XCTAssertEqual(r.sources.selected, [])
+            dictate(r, expected: authenticated ? rime : us)
+        }
+    }
+
     func testNormalUSAfterAuthenticationIsRespected() {
         let r = Rig(follow: true, current: rime)
         r.tap.secureInputOn = true

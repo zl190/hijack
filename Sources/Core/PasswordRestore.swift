@@ -7,6 +7,7 @@ public struct PasswordRestore {
     private var pending: Ticket?
     private var managerEntry: Ticket?
     public var trackingManager: Bool { managerEntry != nil }
+    static func isAuthentication(_ app: String?) -> Bool { authentication.contains(app ?? "") }
     public static func isManager(_ app: String?) -> Bool { managers.contains(app ?? "") }
 
     public mutating func focus(app: String?, current: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> Ticket? {
@@ -36,6 +37,7 @@ public struct PasswordRestore {
         return depart(to: app, secure: secure, now: now)
     }
 
+    public var verifiedTicket: Ticket? { pending?.verified == true ? pending : nil }
     public var waiting: Bool { pending != nil }
 
     public init(current: String?) { last = current }
