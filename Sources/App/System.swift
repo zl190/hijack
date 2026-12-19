@@ -117,7 +117,8 @@ extension KeyInput {
         }
         self.init(
             kind: kind, code: Int(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags,
-            ours: event.getIntegerValueField(.eventSourceUserData) == marker)
+            ours: event.getIntegerValueField(.eventSourceUserData) == marker,
+            isRepeat: kind == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
     }
 }
 

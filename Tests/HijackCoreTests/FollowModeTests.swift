@@ -493,10 +493,10 @@ final class FollowModeTests: XCTestCase {
         XCTAssertTrue(r.sink.has("the tool re-selected itself 0ms after the restore"), r.sink.lines.joined(separator: "\n"))
         r.clock.advance(2.6)
         XCTAssertTrue((r.sink.summaries.last ?? "").contains("left alone"), "nothing live after the re-select: left alone, no ping-pong")
-        // The restore and switchTo's one retry (it did not stick): nothing after that, whatever the tool re-selects.
-        XCTAssertEqual(r.sources.selected, [Rig.english, Rig.english])
+        XCTAssertEqual(r.sources.selected, [Rig.english], "the new tool session supersedes the restore")
         r.clock.advance(10)
-        XCTAssertEqual(r.sources.selected.count, 2, "no ping-pong")
+        XCTAssertEqual(r.sources.currentID, Rig.voice)
+        XCTAssertEqual(r.sources.selected.count, 1, "no ping-pong")
     }
     // A watch probe still in flight when the next dictation starts: its completion (which would give up: nothing
     // live, past fallbackDelay) must not end the new dictation's watch.

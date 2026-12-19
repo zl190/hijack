@@ -105,7 +105,7 @@ public final class Engine {
     public var tapInstalled: Bool = false
     public var span: (id: OSSignpostID, dictation: OSSignpostIntervalState, phase: (name: StaticString, state: OSSignpostIntervalState))?
 
-    public var swallowUp: Int?  // key that stopped a toggle session: also eat its key-up
+    private var swallowedUntilRelease: Set<Int> = []
     public var quitting: Bool = false  // inside stopForQuit(): endVoice() must post the stop tap synchronously (M1)
     public var paused: Bool = false  // the settings window is recording a key: let every key through
     public var recordingToken: Int = 0  // review-5 #8: invalidates a stale pauseForKeyRecording() timeout
@@ -209,18 +209,30 @@ public final class Engine {
         trace("forward \(self.plan.forwardKey.name) start (\(self.plan.style)) after \(self.record.keySentMs ?? 0)ms")
     }
 
+    private var switchRequest = 0
+    enum SwitchResult { case selected, changed, failed }
+
     /// Select and confirm: re-read the current source a moment later and retry once if it didn't stick.
     /// `confirmed`, when given, reports whether `id` is current after that check (FM-16: a caller must not
     /// tell the user the switch happened before this runs).
-    public func switchTo(_ id: String, _ label: String, confirmed: ((Bool) -> Void)? = nil) {
+    func switchTo(_ id: String, _ label: String, confirmed: ((SwitchResult) -> Void)? = nil) {
+        switchRequest += 1
+        let request = switchRequest
+        let gen = generation, original = sources.current()
         let ok = sources.select(id)
         clock.after(0.1) { [self] in
-            if sources.current() == id {
-                trace("\(label) \(id) ok=\(ok)"); confirmed?(true)
+            guard gen == generation, request == switchRequest else { return }
+            let current = sources.current()
+            if current == id {
+                trace("\(label) \(id) ok=\(ok)"); confirmed?(.selected)
+            } else if current != original {
+                confirmed?(.changed)
             } else {
                 let retryOK = sources.select(id)
                 log("\(label) \(id) didn't stick, retry ok=\(retryOK)")
-                confirmed?(sources.current() == id)
+                guard gen == generation, request == switchRequest else { return }
+                let result = sources.current()
+                confirmed?(result == id ? .selected : result == original ? .failed : .changed)
             }
         }
     }
@@ -266,7 +278,9 @@ public final class Engine {
             switch effect {
             case .passKey: pass = true
             case .swallowKey: pass = false
-            case .swallowKeyAndItsRelease: pass = false; swallowUp = keyCode
+            case .swallowKeyAndItsRelease:
+                pass = false
+                if let keyCode { swallowedUntilRelease.insert(keyCode) }
             case .finishPrevious:  // the retry after a failure must not erase it
                 summary(end: event == .toolStarted ? "the tool switched itself in, followed from here" : "interrupted by the next press")
             case .begin:
@@ -368,8 +382,9 @@ public final class Engine {
             summary(end: "input source never switched"); report("done", "")
             // The switch can still land after we gave up. Then the user would stay in the voice IME (review-4 S1).
             if let prev {
+                let gen = generation
                 clock.after(0.5) { [self] in
-                    guard sources.current() == p.voiceID else { return }
+                    guard gen == generation, sources.current() == p.voiceID else { return }
                     log("input source switched late: restore after failed switch to \(prev)")
                     switchTo(prev, "restore after failed switch")
                 }
@@ -412,10 +427,13 @@ public final class Engine {
         restoredAt = clock.now
         let name = sink.sourceName(prev), voiceName = p.voiceName, waitedText = waited
         // "Try it" must not say "back to X" until the switch is confirmed (FM-16): report only once we know.
-        switchTo(prev, "restore") { [self] confirmed in
+        switchTo(prev, "restore") { [self] result in
+            if result == .changed {
+                report("done", ""); return
+            }
             report(
                 "done",
-                confirmed
+                result == .selected
                     ? localize(
                         "等上屏 \(String(format: "%.1f", waitedText)) 秒，已切回 \(name)",
                         "waited \(String(format: "%.1f", waitedText))s for the text, back to \(name)")
@@ -484,6 +502,7 @@ public final class Engine {
         let p = plan
         guard let id = sources.current() else { return }
         if id != p.voiceID {
+            if let window = lateSwitchWindow, id != window.prev { lateSwitchWindow = nil }
             if lastOtherSource != id { trace("input source now \(id)"); supervisor.lastOtherSource = id }
             lastOtherSource = id; return
         }
@@ -801,8 +820,12 @@ public final class Engine {
             }
             return true
         }
+        if input.kind == .keyUp, swallowedUntilRelease.remove(code) != nil { return false }
+        if input.kind == .keyDown, swallowedUntilRelease.contains(code) {
+            if input.isRepeat { return false }
+            swallowedUntilRelease.remove(code)
+        }
         guard !paused else { return true }
-        if input.kind == .keyUp, code == swallowUp { swallowUp = nil; return false }
         // Toggle session running: any other key stops it, and is not typed (Return must not send a message).
         if machine.isActive && p.toggle && p.stopOnAnyKey && input.kind == .keyDown && code != p.trigger.code {
             return run(.otherKey, keyCode: code)

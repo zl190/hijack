@@ -11,10 +11,30 @@ final class DictationRecoveryTests: XCTestCase {
         rig.release()
         XCTAssertFalse(rig.otherKey(36))
         rig.clock.advance(0.6)
-        XCTAssertFalse(rig.otherKey(36))
+        XCTAssertFalse(rig.engine.handle(KeyInput(kind: .keyDown, code: 36, isRepeat: true)))
         XCTAssertTrue(rig.otherKey(49))
         XCTAssertFalse(rig.otherKey(36, down: false))
         XCTAssertTrue(rig.otherKey(36))
+    }
+
+    func testFreshPressPassesAfterLostStopKeyRelease() {
+        let rig = Rig(toggle: true)
+        rig.pressUntilListening()
+        rig.release()
+        XCTAssertFalse(rig.otherKey(36))
+        rig.engine.screenLocked()
+        rig.engine.reconcileAfterWake(.screenUnlock)
+        XCTAssertTrue(rig.otherKey(36))
+        XCTAssertTrue(rig.otherKey(36, down: false))
+    }
+
+    func testNewSwitchSupersedesRetryWithinOneSession() {
+        let rig = Rig()
+        rig.engine.switchTo(Rig.voice, "switch to")
+        rig.clock.advance(0.05)
+        rig.engine.switchTo(Rig.english, "restore")
+        rig.clock.advance(0.2)
+        XCTAssertEqual(rig.sources.selected, [Rig.voice, Rig.english])
     }
 
     private func justRestored() -> Rig {
@@ -32,6 +52,8 @@ final class DictationRecoveryTests: XCTestCase {
         rig.engine.inputSourceChanged()
         rig.clock.advance(0.2)
         XCTAssertEqual(rig.sources.currentID, rime)
+        XCTAssertEqual(rig.sink.reports.last?.phase, "done")
+        XCTAssertEqual(rig.sink.reports.last?.detail, "")
     }
 
     func testRestoreRetryDoesNotInterruptNextDictation() {

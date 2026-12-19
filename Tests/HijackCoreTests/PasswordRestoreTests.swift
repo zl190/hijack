@@ -16,8 +16,8 @@ final class PasswordRestoreTests: XCTestCase {
 
     func testChromeToCodex() throws {
         var state = transition()
-        let ticket = try XCTUnwrap(state.depart(to: codex))
-        XCTAssertNil(state.depart(to: codex))
+        let ticket = try XCTUnwrap(state.depart(to: codex, now: 1))
+        XCTAssertNil(state.depart(to: codex, now: 1))
         XCTAssertEqual(ticket.target(current: PasswordRestore.us, secure: false, idle: true, now: 24, generation: 2), rime)
     }
 
@@ -26,7 +26,7 @@ final class PasswordRestoreTests: XCTestCase {
             transition(nil), transition(PasswordRestore.us), transition("other"), transition(app: codex),
             transition(secure: false), transition(idle: false),
         ] {
-            XCTAssertNil(state.depart(to: codex))
+            XCTAssertNil(state.depart(to: codex, now: 1))
         }
     }
 
@@ -34,20 +34,20 @@ final class PasswordRestoreTests: XCTestCase {
         var state = transition()
         state.changed(to: "other", app: PasswordRestore.chrome, secure: false, idle: true, now: 4, generation: 2)
         state.changed(to: PasswordRestore.us, app: PasswordRestore.chrome, secure: false, idle: true, now: 5, generation: 2)
-        XCTAssertNil(state.depart(to: codex))
+        XCTAssertNil(state.depart(to: codex, now: 1))
     }
 
     func testUnknownDestinationOrLoginCancels() {
         for app in ["com.apple.loginwindow", nil] {
             var state = transition()
-            XCTAssertNil(state.depart(to: app))
-            XCTAssertNil(state.depart(to: codex))
+            XCTAssertNil(state.depart(to: app, now: 1))
+            XCTAssertNil(state.depart(to: codex, now: 1))
         }
     }
 
     func testRecheckBeforeRestoring() throws {
         var state = transition()
-        let ticket = try XCTUnwrap(state.depart(to: codex))
+        let ticket = try XCTUnwrap(state.depart(to: codex, now: 1))
         let us = PasswordRestore.us
         XCTAssertNil(ticket.target(current: rime, secure: false, idle: true, now: 24, generation: 2))
         XCTAssertNil(ticket.target(current: us, secure: true, idle: true, now: 24, generation: 2))
@@ -59,22 +59,34 @@ final class PasswordRestoreTests: XCTestCase {
     func testOnePasswordAuthenticationReturnsThroughManager() throws {
         let manager = "com.1password.1password"
         var state = transition(app: manager, secure: false)
-        XCTAssertNil(state.depart(to: "com.apple.LocalAuthentication.UIAgent"))
-        XCTAssertNil(state.depart(to: manager))
-        let ticket = try XCTUnwrap(state.depart(to: codex))
+        XCTAssertNil(state.depart(to: "com.apple.LocalAuthentication.UIAgent", now: 1))
+        XCTAssertNil(state.depart(to: manager, now: 1))
+        let ticket = try XCTUnwrap(state.depart(to: codex, now: 1))
         XCTAssertEqual(ticket.target(current: PasswordRestore.us, secure: false, idle: true, now: 49, generation: 2), rime)
-        XCTAssertNil(state.depart(to: codex))
+        XCTAssertNil(state.depart(to: codex, now: 1))
     }
 
     func testManagerWithoutAuthenticationLeavesManualUSAlone() {
         var state = transition(app: "com.1password.1password", secure: false)
-        XCTAssertNil(state.depart(to: codex))
+        XCTAssertNil(state.depart(to: codex, now: 1))
     }
 
     func testDuplicateNotificationDuringAuthentication() {
         var state = transition()
         state.changed(to: PasswordRestore.us, app: PasswordRestore.chrome, secure: true, idle: true, now: 0.1, generation: 2)
-        XCTAssertNil(state.depart(to: "com.1password.1password"))
-        XCTAssertNotNil(state.depart(to: codex))
+        XCTAssertNil(state.depart(to: "com.1password.1password", now: 1))
+        XCTAssertNotNil(state.depart(to: codex, now: 1))
+    }
+
+    func testUnrelatedLaterAuthenticationDoesNotClaimManualSwitch() {
+        var state = transition(app: "com.1password.1password", secure: false)
+        XCTAssertNil(state.depart(to: "com.apple.LocalAuthentication.UIAgent", now: 5))
+        XCTAssertNil(state.depart(to: codex, now: 6))
+    }
+
+    func testSecureInputArrivesAfterUS() {
+        var state = transition(secure: false)
+        state.observe(app: PasswordRestore.chrome, secure: true, now: 0.15)
+        XCTAssertNotNil(state.depart(to: codex, now: 12))
     }
 }

@@ -14,10 +14,11 @@ public struct KeyInput: Equatable {
     public var kind: Kind
     public var code: Int = 0
     public var flags: CGEventFlags = []
+    public var isRepeat: Bool
     public var ours: Bool = false  // posted by Engine itself (the event carries the marker)
 
-    public init(kind: Kind, code: Int = 0, flags: CGEventFlags = [], ours: Bool = false) {
-        self.kind = kind; self.code = code; self.flags = flags; self.ours = ours
+    public init(kind: Kind, code: Int = 0, flags: CGEventFlags = [], ours: Bool = false, isRepeat: Bool = false) {
+        self.kind = kind; self.code = code; self.flags = flags; self.ours = ours; self.isRepeat = isRepeat
     }
 }
 
