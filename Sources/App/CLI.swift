@@ -1,5 +1,6 @@
 import HijackCore
 import AppKit
+import Carbon
 import ApplicationServices
 
 // MARK: command line — the same binary; with a known command as its first argument it runs that and exits.
@@ -177,12 +178,13 @@ private func settingsDict() -> [String: Any] {
 // MARK: commands
 
 func cliStatus(json: Bool) -> Int32 {
+    let secure = IsSecureEventInputEnabled()
     let m = Model.shared, c = m.c, p = m.provider, st = AppState.read()
     if json {
         printJSON([
             "version": appVersion, "running": st != nil, "pid": st.map { Int($0.pid) } as Any,
             "accessibility": st.map { $0.trusted } as Any, "keyListener": st.map { $0.tapActive } as Any,
-            "secureInput": st.map { $0.secureInput } as Any, "secureInputApp": st?.secureInputApp as Any,
+            "secureInput": secure, "secureInputApp": NSNull(),
             "mode": c.triggerMode, "effectiveMode": m.resolvedMode, "sourceVersion": p.installedVersion as Any, "shortcut": m.trigger.name,
             "source": ["id": p.id, "name": p.name, "installed": p.isInstalled],
             "talkKey": ["key": m.forwardKey.name, "origin": keyOrigin(p, user: m.userVoiceKey)],
@@ -197,8 +199,8 @@ func cliStatus(json: Bool) -> Int32 {
             "  key listener    "
                 + (st.tapActive
                     ? "active" : st.trusted ? "OFF — macOS turned it off; quit and reopen Hijack" : "off — waiting for Accessibility"))
-        if st.secureInput { print("  secure input    on" + (st.secureInputApp.map { " (\($0))" } ?? "")) }
     }
+    if secure { print("  secure input    on") }
     let modeText =
         m.toggleMode
         ? "toggle (tap to start, tap to stop)"
@@ -342,7 +344,7 @@ private func jsonString(_ v: Any) -> String {
 func cliSet(_ args: [String]) -> Int32 {
     guard args.count >= 2 else { return fail("usage: hijack set <setting> <value>") }
     let name = args[0], value = args[1...].joined(separator: " ")
-    let c = Config.shared; c.reload(force: true)
+    let c = Config()
     if c.lastError != nil { return fail("the config file has an error; fix or revert it first (~/.config/hijack/config.json)") }
     func bool() -> Bool? {
         ["true": true, "on": true, "yes": true, "1": true, "false": false, "off": false, "no": false, "0": false][value.lowercased()]
@@ -397,7 +399,8 @@ func cliSet(_ args: [String]) -> Int32 {
     default:
         return fail("unknown setting '\(name)' — see `hijack help`")
     }
-    c.save()
+    do { try c.save() } catch { return fail("could not save \(configURL.path): \(error.localizedDescription)") }
+    Config.shared.reload(force: true)
     log("cli: set \(name) \(value)")
     let d = settingsDict()
     print("\(name): " + (d[name].map { $0 is [String: Any] ? jsonString($0) : "\($0)" } ?? value))

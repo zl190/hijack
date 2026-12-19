@@ -80,6 +80,16 @@ If the `hijack` command is unavailable, run the app binary directly:
 
 [Report an issue](https://github.com/zl190/hijack/issues) with your macOS version, Hijack version, voice tool and steps to reproduce. Review logs before sharing them.
 
-### Returning from a Chrome password field
+### Restoring Rime after authentication
 
-When Chrome switches Rime (Squirrel) to U.S. during Secure Input, Hijack remembers the previous Rime mode in memory for up to two minutes. On leaving Chrome for another app, Hijack waits 600 ms for macOS to restore it. If U.S. is still selected, Secure Input is off and dictation is idle, Hijack tries once. Changing input sources, switching apps again during the delay, locking the screen or sleeping cancels recovery. A normal switch to U.S. outside Secure Input does not start recovery. Selecting an already active U.S. layout may generate no change notification.
+Hijack watches for Rime switching to U.S. in Chrome, 1Password or the macOS authentication dialog. It looks for Secure Input or a system authentication window within two seconds of the switch. This allows for 1Password to change the keyboard before Touch ID appears. A normal switch to U.S. without either signal stays in effect.
+
+Hijack waits through authentication and gives macOS 600 ms to restore Rime in the next app. If Secure Input is still active, Hijack checks again for up to three seconds in total. It tries to select Rime once, only if U.S. is still active and dictation is idle. Switching sources, starting dictation, locking the screen or sleeping cancels recovery. The original Rime mode expires after two minutes. Repeated notifications for the same layout and manually reselecting the active layout can look identical.
+
+Run `hijack log -n 30` and look for `input recovery` to check the result. These entries contain no typed text, window titles or passwords. `hijack status --json` reports the current system Secure Input flag. The owner is unknown, so `secureInputApp` is null.
+
+### Changing settings
+
+Switching settings tabs, leaving the window or pressing Escape cancels shortcut recording. In Follow mode the voice tool handles its own key. The short-press threshold helps Hijack recognize accidental presses.
+
+If another writer changed the configuration while you were editing it, reopen the latest settings and try again. A failed save reports an error and leaves the existing file intact.

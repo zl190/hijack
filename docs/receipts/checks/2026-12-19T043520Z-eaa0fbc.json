@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "checks_file": "/Users/zl190/Developer/agent/codex/hijack-recovery-ui/checks.json",
+  "tree": "eaa0fbc4205651bf30181d61776a1df5231f9ab9",
+  "dirty": true,
+  "fast": false,
+  "startedAt": "2026-12-19T043520Z",
+  "finishedAt": "2026-12-19T043544Z",
+  "logs": "docs/receipts/checks/2026-12-19T043520Z-eaa0fbc",
+  "tmpLogs": "/var/folders/cm/9hw1nvt50gs6ssszm43npc2m0000gn/T/checks.3enqkuu1",
+  "summary": {
+    "pass": 3,
+    "pass(memo)": 0,
+    "fail": 0,
+    "skip": 0
+  },
+  "checks": [
+    {
+      "name": "lint",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 0,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-19T043520Z-eaa0fbc/lint.log"
+    },
+    {
+      "name": "test",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 5,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-19T043520Z-eaa0fbc/test.log"
+    },
+    {
+      "name": "build",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 18,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-19T043520Z-eaa0fbc/build.log"
+    }
+  ]
+}

@@ -8,8 +8,7 @@ import Sparkle
 
 // MARK: menu (the whole UI)
 
-/// Shown where an update control would be, in a build that has no update key.
-var noUpdateKeyText: String { L("这个版本没有更新密钥，不能检查更新", "This build has no update key") }
+let releasePage = URL(string: "https://github.com/zl190/hijack/releases/latest")
 
 /// Records what the last check found, so `hijack version` can print it. Sparkle keeps no such record itself.
 final class UpdateRecorder: NSObject, SPUUpdaterDelegate {
@@ -48,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // The config folder must exist before the watch starts: the watch covers only folders that exist (FM-18).
         try? FileManager.default.createDirectory(at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let watch = SettingsWatch(paths: [configURL] + voiceSettingsFiles) { [weak self] in
-            Config.shared.reload(); self?.applyAppearance(); self?.engine.refresh()
+            Config.shared.reload(force: true); self?.applyAppearance(); self?.engine.refresh()
             NotificationCenter.default.post(name: .hijackSettingsChanged, object: nil)
         }
         self.watch = watch
@@ -213,8 +212,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func checkForUpdatesItem() -> NSMenuItem {
         let i = NSMenuItem(
             title: L("检查更新…", "Check for Updates…"), action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
-        if let updater { i.target = updater } else { i.isEnabled = false; i.toolTip = noUpdateKeyText }
+        if let updater {
+            i.target = updater
+        } else {
+            i.title = L("查看最新版本", "View Latest Release")
+            i.target = self
+            i.action = #selector(showReleasePage)
+        }
         return i
+    }
+    @objc func showReleasePage() {
+        if let releasePage { NSWorkspace.shared.open(releasePage) }
     }
     @objc func recordShortcut() { SettingsWindowController.show(tab: 0); SettingsStore.shared.startRecording(.trigger) }
     @objc func recordTalkKey() { SettingsWindowController.show(tab: 1); SettingsStore.shared.startRecording(.voiceKey(m.voiceID)) }
@@ -240,12 +248,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// Secure Input (Carbon's own call) at the two moments state.json is refreshed for it: a menu open, and
-    /// the end of a dictation. The CLI reads it from there — see the comment on `AppState.secureInput`.
+    /// the end of a dictation. The CLI samples it independently of `AppState.secureInput`.
     func writeSecureInputState() {
         let on = engine.tap.secureInputOn
         AppState.write(
             trusted: AXIsProcessTrusted(), tapActive: engine.tap.isEnabled,
-            secureInput: on, secureInputApp: on ? NSWorkspace.shared.frontmostApplication?.localizedName : nil)
+            secureInput: on)
     }
 
     // Rebuilt every time it opens, so it always shows the live state.
@@ -266,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let c = m.c, name = m.voiceName, key = m.trigger.name
 
-        // Refresh state.json for Secure Input here too, so a CLI check right after the user looks is fresh.
+        // Refresh state.json for Secure Input when the menu opens.
         writeSecureInputState()
 
         // Status — derived from the same state the engine uses. At most one fault line replaces the normal
@@ -279,8 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             toggle: engine.plan.toggle, isActive: engine.machine.isActive,
             keyIsPhysicallyDown: engine.tap.keyIsDown(engine.plan.trigger.code),
             talkKeyName: engine.plan.forwardKey.name)
-        let secureApp =
-            engine.tap.secureInputOn ? (NSWorkspace.shared.frontmostApplication?.localizedName ?? L("另一个 app", "Another app")) : nil
+        let secureApp = engine.tap.secureInputOn ? L("系统", "macOS") : nil
         let fault = MenuFaults.firstLine(
             tapActive: engine.tap.isEnabled, stillHoldingTalkKey: stillHolding, secureInputApp: secureApp, recordingPaused: engine.paused)
         if !AXIsProcessTrusted() {
@@ -442,31 +449,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         (sender.representedObject as? String).flatMap { $0 == "auto" ? nil : KeySpec.named($0) }
     }
     @objc func setTrigger(_ sender: NSMenuItem) {
-        let c = Config.shared; c.reload(); c.trigger = pick(sender); c.save()
+        guard Config.shared.edit({ $0.trigger = pick(sender) }) else { return }
         log("trigger set to \(m.trigger.name)")
     }
     @objc func setVoiceKey(_ sender: NSMenuItem) {
-        let c = Config.shared; c.reload(); c.voiceKeys[c.voiceInput] = pick(sender); c.save()
+        guard Config.shared.edit({ $0.voiceKeys[$0.voiceInput] = pick(sender) }) else { return }
         log("voice key set to \(m.forwardKey.name)")
     }
     @objc func setTriggerMode(_ sender: NSMenuItem) {
-        let c = Config.shared; c.reload(); c.triggerMode = sender.representedObject as? String ?? "hold"; c.save()
-        log("trigger mode set to \(c.triggerMode)")
+        guard Config.shared.edit({ $0.triggerMode = sender.representedObject as? String ?? "hold" }) else { return }
+        log("trigger mode set to \(Config.shared.triggerMode)")
     }
     @objc func setVoiceStyle(_ sender: NSMenuItem) {
-        let c = Config.shared; c.reload()
         let v = sender.representedObject as? String
-        c.voiceStyles[c.voiceInput] = v == "auto" ? nil : v; c.save()
-        log("voice style for \(c.voiceInput) set to \(m.voiceStyle)")
+        guard Config.shared.edit({ $0.voiceStyles[$0.voiceInput] = v == "auto" ? nil : v }) else { return }
+        log("voice style for \(m.voiceID) set to \(m.voiceStyle)")
     }
     @objc func setVoiceSource(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
-        let c = Config.shared; c.reload(); c.voiceInput = id; c.save()
+        guard Config.shared.edit({ $0.voiceInput = id }) else { return }
         log("voice source set to \(id)")
     }
     @objc func openConfig() {
-        Config.shared.reload()
-        if !FileManager.default.fileExists(atPath: configURL.path) { Config.shared.save() }
+        Config.shared.reload(force: true)
         NSWorkspace.shared.open(configURL)
     }
     @objc func openAccessibility() {
