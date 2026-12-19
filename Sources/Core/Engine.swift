@@ -14,6 +14,8 @@ public let signposter = OSSignposter(subsystem: "com.zl190.hijack", category: .p
 
 /// Everything a session needs from the settings, read once per session. The app builds it from `Model`.
 public struct Plan: Equatable {
+    public static let weTypeID = "com.tencent.inputmethod.wetype.pinyin"
+
     public var trigger: KeySpec
     public var providerID: String  // the voice tool, for its processes
     public var switchesInput: Bool  // an input method: switch to it and back. false: an app with its own hotkey
@@ -88,6 +90,7 @@ public final class Engine {
     /// notifications (and the start). Follow mode restores to it when the dictation began inside the voice source
     /// or on the tool's own switch-in, where no press told us where the user came from.
     public var lastOtherSource: String?
+    private var temporaryUS = false
     /// W11 (review round 3, M1): a follow key-path dictation ended with nothing live and the source unchanged; a switch-in
     /// of the tool within `restoreTimeout` of that end belongs to it (the tool switched in at the text commit) and
     /// goes back to that dictation's source, live or not.
@@ -221,19 +224,23 @@ public final class Engine {
         let gen = generation, original = sources.current()
         let ok = sources.select(id)
         clock.after(0.1) { [self] in
-            guard gen == generation, request == switchRequest else { return }
-            let current = sources.current()
+            guard gen == generation, request == switchRequest else {
+                if confirmed != nil { log("restore from=\(original ?? "?") target=\(id) result=superseded") }
+                return
+            }
+            var current = sources.current()
             if current == id {
-                trace("\(label) \(id) ok=\(ok)"); confirmed?(.selected)
-            } else if current != original {
-                confirmed?(.changed)
-            } else {
+                trace("\(label) \(id) ok=\(ok)")
+            } else if current == original {
                 let retryOK = sources.select(id)
                 log("\(label) \(id) didn't stick, retry ok=\(retryOK)")
                 guard gen == generation, request == switchRequest else { return }
-                let result = sources.current()
-                confirmed?(result == id ? .selected : result == original ? .failed : .changed)
+                current = sources.current()
             }
+            guard let confirmed else { return }
+            let result: SwitchResult = current == id ? .selected : current == original ? .failed : .changed
+            log("restore from=\(original ?? "?") target=\(id) actual=\(current ?? "?") result=\(result)")
+            confirmed(result)
         }
     }
 
@@ -292,7 +299,8 @@ public final class Engine {
                 // was another one, else the tracked last other source (a press inside the voice source, or no press at
                 // all). The mic and window samples still run (off-main), so the line can say whether the tool took the key.
                 record.chained = previous != nil && (sourceAtPress == nil || sourceAtPress == p.voiceID)
-                if let cur = sourceAtPress, cur != p.voiceID {
+                let transient = sourceAtPress == PasswordRestore.us && (temporaryUS || lockedAt != nil || tap.secureInputOn)
+                if let cur = sourceAtPress, cur != p.voiceID, !transient {
                     previous = cur
                 } else if previous == nil, let last = lastOtherSource {
                     previous = last
@@ -406,8 +414,12 @@ public final class Engine {
         // Hijack switched nothing in, so there is nothing of ours to undo. A chained press keeps the pending restore.
         // The same for the tool's own switch-in with nothing live after it: a manual switch to the voice source.
         let held = (record.releasedAt ?? clock.now).timeIntervalSince(record.pressedAt)
-        if record.follow, held < p.holdDelay || record.toolStarted, !record.sawWindow, !record.sawMic, !record.chained {
-            summary(end: "input source left alone"); report("done", ""); return
+        if record.follow, held < p.holdDelay || record.toolStarted, !record.sawMic, !record.chained {
+            let candidate = record.toolStarted && p.providerID == Plan.weTypeID && record.sawWindow
+            if !record.sawWindow || candidate {
+                summary(end: candidate ? "window without voice evidence, input source left alone" : "input source left alone")
+                report("done", ""); return
+            }
         }
         // The tool path gave up with the tool still live: the user may still be dictating; a switch now loses the text.
         if record.toolStarted, record.toolGaveUp {
@@ -494,8 +506,39 @@ public final class Engine {
         clock.after(0.05) { poll() }
     }
 
-    public func reviewTemporaryUS(_ ticket: PasswordRestore.Ticket?, now: Double) {}
+    public func reviewTemporaryUS(_ ticket: PasswordRestore.Ticket?, now: Double) {
+        guard machine.state == .idle, !paused, let ticket,
+            let source = ticket.rememberedSource(current: sources.current(), now: now, generation: generation),
+            !temporaryUS || lastOtherSource != source
+        else { return }
+        temporaryUS = true
+        log("restore memory ignored=\(PasswordRestore.us) reason=confirmed-authentication target=\(source)")
+        rememberTarget(source)
+    }
 
+    private func rememberTarget(_ id: String) {
+        if id == PasswordRestore.us {
+            guard !temporaryUS else { return }
+            let reason: String?
+            if lockedAt != nil {
+                reason = "locked"
+            } else if tap.secureInputOn {
+                reason = "secure"
+            } else {
+                let app = probes.frontBundleID
+                reason = PasswordRestore.isAuthentication(app) || app == "com.apple.loginwindow" ? "authentication" : nil
+            }
+            if let reason {
+                temporaryUS = true
+                log("restore memory ignored=\(id) reason=\(reason) target=\(lastOtherSource ?? "none")")
+                return
+            }
+        }
+        guard lastOtherSource != id else { return }
+        log("restore memory previous=\(lastOtherSource ?? "none") target=\(id)")
+        lastOtherSource = id
+        supervisor.lastOtherSource = id
+    }
 
     /// W11: the system's selected input source changed; the app forwards TIS's notification on the main queue, never
     /// from the tap callback. Keeps the last source that is not the voice one. In follow mode a switch INTO the voice
@@ -504,10 +547,11 @@ public final class Engine {
     public func inputSourceChanged() {
         let p = plan
         guard let id = sources.current() else { return }
+        if id != PasswordRestore.us { temporaryUS = false }
         if id != p.voiceID {
             if let window = lateSwitchWindow, id != window.prev { lateSwitchWindow = nil }
-            if lastOtherSource != id { trace("input source now \(id)"); supervisor.lastOtherSource = id }
-            lastOtherSource = id; return
+            rememberTarget(id)
+            return
         }
         guard p.follow, !p.toggle, p.switchesInput else { return }
         if machine.state == .following { record.sawSwitchIn = true; return }  // the key is held: its release watches
@@ -706,6 +750,7 @@ public final class Engine {
         let reason = wake == .systemWake ? "system wake" : "screen unlocked"
         if wake == .systemWake { keys.rebuild(reason: "system wake") }
         let since = wake == .systemWake ? sleptAt : lockedAt
+        if wake == .screenUnlock { lockedAt = nil }
         if machine.isActive, since.map({ record.pressedAt < $0 }) ?? true {
             log("session was active across \(reason): stopping it")
             run(plan.toggle ? .press : .release)
@@ -879,11 +924,8 @@ public final class Engine {
         forwardKeyEdgeSeen = false
         // W11: where a follow dictation goes back to. A start inside the voice source (the last process quit there)
         // takes the persisted one, so the next dictation still has a way back.
-        if let cur = sources.current(), cur != plan.voiceID {
-            lastOtherSource = cur; supervisor.lastOtherSource = cur
-        } else {
-            lastOtherSource = supervisor.lastOtherSource
-        }
+        lastOtherSource = supervisor.lastOtherSource
+        if let cur = sources.current(), cur != plan.voiceID { rememberTarget(cur) }
         clock.after(1) { [self] in clearStuckModifier() }
         log(
             "started: trigger \(plan.trigger.name), forward \(plan.forwardKey.name), voice \(plan.voiceID)"

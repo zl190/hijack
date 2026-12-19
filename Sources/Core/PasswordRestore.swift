@@ -82,11 +82,16 @@ public struct PasswordRestore {
         fileprivate let generation: Int
         fileprivate var verified: Bool
 
-        public func target(current: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> String? {
-            guard current == PasswordRestore.us, !secure, idle, generation == self.generation,
-                (0...120).contains(now - start)
-            else { return nil }
+        func rememberedSource(current: String?, now: Double, generation: Int) -> String? {
+            guard verified, current == PasswordRestore.us, generation == self.generation, (0...120).contains(now - start) else {
+                return nil
+            }
             return source
+        }
+
+        public func target(current: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> String? {
+            guard !secure, idle else { return nil }
+            return rememberedSource(current: current, now: now, generation: generation)
         }
     }
 }

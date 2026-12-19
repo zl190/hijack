@@ -32,6 +32,7 @@ final class PasswordRecovery {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, revision] in
                     guard let self, self.revision == revision, self.state.waiting else { return }
                     self.state.observe(app: self.front?.bundleIdentifier, secure: engine.tap.secureInputOn, now: self.now)
+                    engine.reviewTemporaryUS(self.state.verifiedTicket, now: self.now)
                     if !self.state.waiting {
                         log(
                             self.state.trackingManager
@@ -48,6 +49,7 @@ final class PasswordRecovery {
         let ticket = state.focus(
             app: app?.bundleIdentifier, current: id, secure: engine.tap.secureInputOn,
             idle: engine.machine.state == .idle && !engine.paused, now: now, generation: engine.generation)
+        engine.reviewTemporaryUS(ticket ?? state.verifiedTicket, now: now)
         if PasswordRestore.isManager(app?.bundleIdentifier) || wasTracking {
             let source = id == PasswordRestore.us ? "US" : id?.hasPrefix("im.rime.inputmethod.Squirrel.") == true ? "Rime" : "other"
             let phase = ticket != nil ? "settling" : state.waiting ? "candidate" : state.trackingManager ? "manager" : "cleared"

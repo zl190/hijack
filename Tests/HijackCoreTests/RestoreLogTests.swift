@@ -16,7 +16,8 @@ final class RestoreLogTests: XCTestCase {
             r.sources.onSelect = { [weak r] _ in r?.sources.currentID = observed }
             r.probes.window = .none("closed")
             r.clock.advance(1)
-            XCTAssertTrue(r.sink.lines.contains("restore from=\(Rig.voice) target=\(us) actual=\(observed) result=\(outcome)"), "\(r.sink.lines)")
+            XCTAssertTrue(
+                r.sink.lines.contains("restore from=\(Rig.voice) target=\(us) actual=\(observed) result=\(outcome)"), "\(r.sink.lines)")
         }
     }
 }
