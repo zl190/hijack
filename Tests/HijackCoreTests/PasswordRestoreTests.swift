@@ -37,8 +37,8 @@ final class PasswordRestoreTests: XCTestCase {
         XCTAssertNil(state.depart(to: codex))
     }
 
-    func testAuthenticationCancels() {
-        for app in ["com.apple.loginwindow", "com.apple.LocalAuthentication.UIAgent", "com.1password.1password", nil] {
+    func testUnknownDestinationOrLoginCancels() {
+        for app in ["com.apple.loginwindow", nil] {
             var state = transition()
             XCTAssertNil(state.depart(to: app))
             XCTAssertNil(state.depart(to: codex))
@@ -54,5 +54,27 @@ final class PasswordRestoreTests: XCTestCase {
         XCTAssertNil(ticket.target(current: us, secure: false, idle: false, now: 24, generation: 2))
         XCTAssertNil(ticket.target(current: us, secure: false, idle: true, now: 24, generation: 3))
         XCTAssertNil(ticket.target(current: us, secure: false, idle: true, now: 121, generation: 2))
+    }
+
+    func testOnePasswordAuthenticationReturnsThroughManager() throws {
+        let manager = "com.1password.1password"
+        var state = transition(app: manager, secure: false)
+        XCTAssertNil(state.depart(to: "com.apple.LocalAuthentication.UIAgent"))
+        XCTAssertNil(state.depart(to: manager))
+        let ticket = try XCTUnwrap(state.depart(to: codex))
+        XCTAssertEqual(ticket.target(current: PasswordRestore.us, secure: false, idle: true, now: 49, generation: 2), rime)
+        XCTAssertNil(state.depart(to: codex))
+    }
+
+    func testManagerWithoutAuthenticationLeavesManualUSAlone() {
+        var state = transition(app: "com.1password.1password", secure: false)
+        XCTAssertNil(state.depart(to: codex))
+    }
+
+    func testDuplicateNotificationDuringAuthentication() {
+        var state = transition()
+        state.changed(to: PasswordRestore.us, app: PasswordRestore.chrome, secure: true, idle: true, now: 0.1, generation: 2)
+        XCTAssertNil(state.depart(to: "com.1password.1password"))
+        XCTAssertNotNil(state.depart(to: codex))
     }
 }
