@@ -222,6 +222,7 @@ struct LiveProbes: Probes {
     func processIDs(ofProvider id: String) -> [pid_t] { voiceProvider(for: id).processIDs() }
     func windows(of pids: [pid_t]) -> WindowState { onScreenWindows(of: pids) }
     func micInUse(by pids: [pid_t]?) -> Bool? { micInUseLive(by: pids) }
+    var frontBundleID: String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
     func frontApp() -> String { frontAppLive() }
     // W9: App Nap, read without root. XNU's TASK_SUPPRESSION_POLICY (flavor 3, osfmk/mach/task_policy_private.h) is
     // 16 integer_t words; word 0 is `active` (1: App Nap engaged). Flavor 4 (TASK_POLICY_STATE) is root-only: never use it.
