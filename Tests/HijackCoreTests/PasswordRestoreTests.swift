@@ -95,4 +95,42 @@ final class PasswordRestoreTests: XCTestCase {
         XCTAssertNil(state.depart(to: "com.1password.1password", secure: true, now: 0.08))
         XCTAssertNotNil(state.depart(to: codex, now: 0.8))
     }
+
+    func testDelayedAuthenticationInOneManagerVisit() {
+        for notified in [true, false] {
+            var state = PasswordRestore(current: rime)
+            let manager = "com.1password.1password"
+            func focus(_ app: String, _ source: String, _ time: Double) -> PasswordRestore.Ticket? {
+                state.focus(app: app, current: source, secure: false, idle: true, now: time, generation: 2)
+            }
+            XCTAssertNil(focus(manager, rime, 0))
+            if notified {
+                state.changed(to: PasswordRestore.us, app: manager, secure: false, idle: true, now: 0.29, generation: 2)
+                state.observe(app: manager, secure: false, now: 2.39)
+            }
+            XCTAssertNil(focus("com.apple.LocalAuthentication.UIAgent", PasswordRestore.us, 6.87))
+            XCTAssertNil(focus(manager, PasswordRestore.us, 9))
+            let ticket = focus(codex, PasswordRestore.us, 14.28)
+            XCTAssertEqual(ticket?.target(current: PasswordRestore.us, secure: false, idle: true, now: 15, generation: 2), rime)
+            XCTAssertNil(focus(codex, PasswordRestore.us, 16))
+        }
+    }
+
+    func testFocusFallbackRequiresContinuousManagerVisit() {
+        for scenario in ["existing", "manual", "other", "expired", "dictation", "restored"] {
+            var state = PasswordRestore(current: rime)
+            let manager = "com.1password.1password"
+            let us = PasswordRestore.us
+            func focus(_ app: String, _ source: String, _ time: Double) -> PasswordRestore.Ticket? {
+                state.focus(
+                    app: app, current: source, secure: false, idle: true, now: time, generation: scenario == "dictation" && time > 0 ? 3 : 2
+                )
+            }
+            XCTAssertNil(focus(manager, scenario == "existing" ? us : rime, 0))
+            if scenario == "other" { XCTAssertNil(focus("other", us, 1)) }
+            let delay = scenario == "expired" ? 130.0 : 6.87
+            if scenario != "manual" { XCTAssertNil(focus("com.apple.LocalAuthentication.UIAgent", us, delay)) }
+            XCTAssertNil(focus(codex, scenario == "restored" ? rime : us, delay + 1))
+        }
+    }
 }

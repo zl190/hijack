@@ -32,19 +32,29 @@ final class PasswordRecovery {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, revision] in
                     guard let self, self.revision == revision, self.state.waiting else { return }
                     self.state.observe(app: self.front?.bundleIdentifier, secure: engine.tap.secureInputOn, now: self.now)
-                    if !self.state.waiting { log("input recovery skipped: no authentication signal") }
+                    if !self.state.waiting {
+                        log(
+                            self.state.trackingManager
+                                ? "input recovery: waiting for system authentication" : "input recovery skipped: no authentication signal")
+                    }
                 }
             }
         }
     }
 
     func activated(_ app: NSRunningApplication?, engine: Engine) {
-        guard state.waiting else {
-            revision += 1
-            return
+        let id = currentID()
+        let wasTracking = state.waiting || state.trackingManager
+        let ticket = state.focus(
+            app: app?.bundleIdentifier, current: id, secure: engine.tap.secureInputOn,
+            idle: engine.machine.state == .idle && !engine.paused, now: now, generation: engine.generation)
+        if PasswordRestore.isManager(app?.bundleIdentifier) || wasTracking {
+            let source = id == PasswordRestore.us ? "US" : id?.hasPrefix("im.rime.inputmethod.Squirrel.") == true ? "Rime" : "other"
+            let phase = ticket != nil ? "settling" : state.waiting ? "candidate" : state.trackingManager ? "manager" : "cleared"
+            log("input recovery focus: source=\(source), phase=\(phase)")
         }
-        guard let ticket = state.depart(to: app?.bundleIdentifier, secure: engine.tap.secureInputOn, now: now), let app else {
-            log(state.waiting ? "input recovery deferred during authentication" : "input recovery skipped: expired or unconfirmed")
+        guard let ticket, let app else {
+            if !state.waiting { revision += 1 }
             return
         }
         revision += 1
