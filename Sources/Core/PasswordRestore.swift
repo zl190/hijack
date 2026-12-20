@@ -7,17 +7,19 @@ public struct PasswordRestore {
     private var pending: Ticket?
     private var managerEntry: Ticket?
     public var trackingManager: Bool { managerEntry != nil }
-    static func isAuthentication(_ app: String?) -> Bool { authentication.contains(app ?? "") }
+    public static func isAuthentication(_ app: String?) -> Bool { authentication.contains(app ?? "") }
     public static func isManager(_ app: String?) -> Bool { managers.contains(app ?? "") }
 
-    public mutating func focus(app: String?, current: String?, secure: Bool, idle: Bool, now: Double, generation: Int) -> Ticket? {
+    public mutating func focus(app: String?, current: String?, secure: Bool, idle: Bool, now: Double, generation: Int, settled: Bool = true)
+        -> Ticket?
+    {
         defer { last = current }
         guard idle, let app, let current else {
             pending = nil
             managerEntry = nil
             return nil
         }
-        if current != Self.us { pending = nil }
+        if current != Self.us || pending?.generation != generation { pending = nil }
         if Self.isManager(app) {
             if current.hasPrefix("im.rime.inputmethod.Squirrel.") {
                 managerEntry = Ticket(source: current, start: now, generation: generation, verified: false)
@@ -34,7 +36,7 @@ public struct PasswordRestore {
             }
             managerEntry = nil
         }
-        return depart(to: app, secure: secure, now: now)
+        return depart(to: app, secure: secure, now: now, settled: settled)
     }
 
     public var verifiedTicket: Ticket? { pending?.verified == true ? pending : nil }
@@ -67,13 +69,13 @@ public struct PasswordRestore {
         }
     }
 
-    public mutating func depart(to app: String?, secure: Bool = false, now: Double) -> Ticket? {
+    public mutating func depart(to app: String?, secure: Bool = false, now: Double, settled: Bool = true) -> Ticket? {
         guard let app, app != "com.apple.loginwindow" else { pending = nil; return nil }
         observe(app: app, secure: secure, now: now)
         guard !Self.authentication.contains(app), !Self.managers.contains(app) else { return nil }
+        if pending?.verified == true && (secure || !settled) { return nil }
         defer { pending = nil }
-        guard let ticket = pending, ticket.verified, now - ticket.start <= 120 else { return nil }
-        return ticket
+        return verifiedTicket
     }
 
     public struct Ticket {
@@ -83,7 +85,7 @@ public struct PasswordRestore {
         fileprivate var verified: Bool
 
         func rememberedSource(current: String?, now: Double, generation: Int) -> String? {
-            guard verified, current == PasswordRestore.us, generation == self.generation, (0...120).contains(now - start) else {
+            guard verified, current == PasswordRestore.us, generation == self.generation, now >= start else {
                 return nil
             }
             return source

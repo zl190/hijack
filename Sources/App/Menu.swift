@@ -22,7 +22,7 @@ final class UpdateRecorder: NSObject, SPUUpdaterDelegate {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let passwordRecovery = PasswordRecovery()
+    private lazy var passwordRecovery = PasswordRecovery(engine: engine)
     let engine: Engine = Engine.live()
     let m: Model = .shared
     let menu: NSMenu = NSMenu()
@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.updateIcon()
         }
         engine.start()
+        passwordRecovery.reset()
         _ = updater  // created now, so the scheduled check starts at launch
         MXMetricManager.shared.add(metricsRecorder)  // never on the tap path: Sources/Metrics.swift writes off the main thread
         // Sleep, wake and lock land in the log, to line them up with a session that stops working.
@@ -65,7 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] event in
             guard let self else { return }
             self.passwordRecovery.activated(
-                event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, engine: self.engine)
+                (event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier)
         }
         // After wake and after unlock the engine also reconciles: a session across sleep stops, the trigger is re-read (FM-25).
         for (name, text) in [
@@ -96,7 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             forName: .init(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            self.passwordRecovery.changed(self.engine)
+            self.passwordRecovery.changed()
             self.engine.inputSourceChanged()
         }
         // Secure Input can only be read live (Accessibility's own); keep state.json fresh at the one other

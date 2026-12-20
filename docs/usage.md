@@ -90,7 +90,11 @@ If the `hijack` command is unavailable, run the app binary directly:
 
 Hijack watches for Rime switching to U.S. in Chrome, 1Password or the macOS authentication dialog. It looks for Secure Input or a system authentication window within two seconds of the switch. When you enter 1Password with Rime active, Hijack also compares the input source when the system authentication sheet appears during that same visit. This covers delayed Touch ID prompts and missed input-source notifications. Leaving the manager without authentication discards that snapshot. A normal switch to U.S. without either signal stays in effect.
 
-Hijack waits through authentication and gives macOS 600 ms to restore Rime in the next app. If Secure Input is still active, Hijack checks again for up to three seconds in total. It tries to select Rime once, only if U.S. is still active and dictation is idle. Switching sources, starting dictation, locking the screen or sleeping cancels recovery. The original Rime mode expires after two minutes. Repeated notifications for the same layout and manually reselecting the active layout can look identical.
+A confirmed recovery stays pending while Secure Input, the authentication sheet or the password manager is active. It has no time limit. The two-minute limit applies only to an unconfirmed snapshot taken on entering the password manager.
+
+Hijack checks Secure Input every 600 ms during a confirmed wait in a regular app. Once Secure Input ends, Hijack gives macOS 600 ms to restore Rime, even if you stay in Chrome. A change of app restarts that settling period. Hijack tries once if U.S. is still active and dictation is idle. Switching input sources, starting dictation, locking the screen or sleeping cancels recovery. Reselecting the active layout can look identical to a duplicate system notification.
+
+The log shows why recovery is waiting or cancelled. After an attempt, compare `target` with `actual` to check whether the selection took effect.
 
 Run `hijack log -n 30` and look for `input recovery` to check the result. These entries contain no typed text, window titles or passwords. `hijack status --json` reports the current system Secure Input flag. The owner is unknown, so `secureInputApp` is null.
 
