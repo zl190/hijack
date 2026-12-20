@@ -93,6 +93,19 @@ final class PasswordRestoreTests: XCTestCase {
         XCTAssertFalse(state.waiting)
     }
 
+    func testFocusChurnAndRenewedSecureInputWhileSettling() throws {
+        var state = transition()
+        func focus(_ app: String, _ time: Double, secure: Bool = false, settled: Bool = false) -> PasswordRestore.Ticket? {
+            state.focus(app: app, current: PasswordRestore.us, secure: secure, idle: true, now: time, generation: 2, settled: settled)
+        }
+        XCTAssertNil(focus(codex, 1))
+        XCTAssertNil(focus(PasswordRestore.chrome, 1.1))
+        XCTAssertNil(focus(PasswordRestore.chrome, 1.7, secure: true, settled: true))
+        let ticket = try XCTUnwrap(focus(PasswordRestore.chrome, 200, settled: true))
+        XCTAssertEqual(ticket.target(current: PasswordRestore.us, secure: false, idle: true, now: 200, generation: 2), rime)
+        XCTAssertFalse(state.waiting)
+    }
+
     func testOnePasswordAuthenticationReturnsThroughManager() throws {
         let manager = "com.1password.1password"
         var state = transition(app: manager, secure: false)

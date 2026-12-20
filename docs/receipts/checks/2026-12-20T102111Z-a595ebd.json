@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "checks_file": "/Users/zl190/Developer/agent/codex/hijack-auth-state/checks.json",
+  "tree": "a595ebd1ff26426b20a1683af32cad0642b17cfb",
+  "dirty": true,
+  "fast": false,
+  "startedAt": "2026-12-20T102111Z",
+  "finishedAt": "2026-12-20T102129Z",
+  "logs": "docs/receipts/checks/2026-12-20T102111Z-a595ebd",
+  "tmpLogs": "/var/folders/cm/9hw1nvt50gs6ssszm43npc2m0000gn/T/checks.zsavow7j",
+  "summary": {
+    "pass": 3,
+    "pass(memo)": 0,
+    "fail": 0,
+    "skip": 0
+  },
+  "checks": [
+    {
+      "name": "lint",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 0,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-20T102111Z-a595ebd/lint.log"
+    },
+    {
+      "name": "test",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 6,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-20T102111Z-a595ebd/test.log"
+    },
+    {
+      "name": "build",
+      "status": "pass",
+      "reason": "exit 0",
+      "seconds": 10,
+      "exit": 0,
+      "log": "docs/receipts/checks/2026-12-20T102111Z-a595ebd/build.log"
+    }
+  ]
+}
