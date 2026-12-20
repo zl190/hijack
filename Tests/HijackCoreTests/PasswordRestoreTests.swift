@@ -53,7 +53,44 @@ final class PasswordRestoreTests: XCTestCase {
         XCTAssertNil(ticket.target(current: us, secure: true, idle: true, now: 24, generation: 2))
         XCTAssertNil(ticket.target(current: us, secure: false, idle: false, now: 24, generation: 2))
         XCTAssertNil(ticket.target(current: us, secure: false, idle: true, now: 24, generation: 3))
-        XCTAssertNil(ticket.target(current: us, secure: false, idle: true, now: 121, generation: 2))
+        XCTAssertEqual(ticket.target(current: us, secure: false, idle: true, now: 121, generation: 2), rime)
+    }
+
+    func testConfirmedUSRestoresAfterLongAuthentication() throws {
+        var state = transition()
+        let us = PasswordRestore.us
+        let ticket = try XCTUnwrap(state.focus(app: codex, current: us, secure: false, idle: true, now: 169.657, generation: 2))
+        XCTAssertEqual(ticket.target(current: us, secure: false, idle: true, now: 170.257, generation: 2), rime)
+        XCTAssertNil(state.depart(to: codex, now: 171))
+    }
+
+    func testSecureInputEndingInChromeRestoresOnce() throws {
+        var state = transition()
+        let us = PasswordRestore.us
+        func focus(_ time: Double, secure: Bool) -> PasswordRestore.Ticket? {
+            state.focus(app: PasswordRestore.chrome, current: us, secure: secure, idle: true, now: time, generation: 2)
+        }
+        for time in [1.0, 12, 170] {
+            XCTAssertNil(focus(time, secure: true))
+            XCTAssertEqual(state.verifiedTicket?.rememberedSource(current: us, now: time, generation: 2), rime)
+        }
+        let ticket = try XCTUnwrap(focus(171, secure: false))
+        XCTAssertEqual(ticket.target(current: us, secure: false, idle: true, now: 172, generation: 2), rime)
+        XCTAssertNil(focus(173, secure: false))
+    }
+
+    func testNewDictationInvalidatesPendingRecoveryEvenDuringSecureInput() {
+        var state = transition()
+        XCTAssertNil(state.focus(app: codex, current: PasswordRestore.us, secure: true, idle: true, now: 1, generation: 3))
+        XCTAssertFalse(state.waiting)
+        XCTAssertNil(state.depart(to: codex, now: 170))
+    }
+
+    func testLongUnverifiedUSIsNeverClaimed() {
+        var state = transition(secure: false)
+        XCTAssertNil(
+            state.focus(app: PasswordRestore.chrome, current: PasswordRestore.us, secure: true, idle: true, now: 169.657, generation: 2))
+        XCTAssertFalse(state.waiting)
     }
 
     func testOnePasswordAuthenticationReturnsThroughManager() throws {
